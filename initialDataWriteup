@@ -1,4 +1,15 @@
-Total sales across stores: the same, 55572
-Total sales across products: the same, 90936
-Sales: will need to do numerical analysis
+Total number of sales data points: 3,000,888
+
+Total sales across stores: the same, 55,572
+Total sales across products: the same, 90,936
+
+Sales:
+When making a box&whisker plot, had to remove 0's and outliers
+    so the code would run in reasonable time
+Percent of data that is 0: 31.30%
+Percent of data that is outlier: 9.27%
+    Outlier is defined as 1.5 times the range above
+        (or below but irrelevant bc min is 0) the range between
+        the 25th and 75th percentile
+
 On promotion: will need to do numerical analysis
