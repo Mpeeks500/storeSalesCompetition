@@ -43,13 +43,13 @@ def numerical_column_stats(dataframe, column):
 	col = col.dropna()
 	col = col[col != 0]
 	return pd.DataFrame({
-		"average": [col.mean()],
-		"standard_deviation": [col.std()],
-		"min": [col.min()],
-		"q1": [col.quantile(0.25)],
-		"median": [col.median()],
-		"q3": [col.quantile(0.75)],
-		"max": [col.max()],
+		"average": [round(col.mean(), 2)],
+		"standard_deviation": [round(col.std(), 2)],
+		"min": [round(col.min(), 2)],
+		"q1": [round(col.quantile(0.25), 2)],
+		"median": [round(col.median(), 2)],
+		"q3": [round(col.quantile(0.75), 2)],
+		"max": [round(col.max(), 2)],
 	})
 
 
@@ -83,7 +83,7 @@ def plot_boxplot_by_column(dataframe, value_column, group_column=None, whis=1.5)
             text_offset = (-8, 5) if name in ("Min", "Max") else (6, 5)
             horizontal_alignment = "right" if name in ("Min", "Max") else "left"
             plt.annotate(
-                f"{name}: {quartile:g}",
+                f"{name}: {quartile:.2f}",
                 xy=(x_position, quartile),
                 xytext=text_offset,
                 textcoords="offset points",
@@ -103,30 +103,114 @@ def plot_boxplot_by_column(dataframe, value_column, group_column=None, whis=1.5)
     )
 
     if group_column:
-        grouped = list(dataframe.groupby(group_column)[value_column])
-        filtered_grouped = [(label, values.dropna()[values.dropna() != 0]) for label, values in grouped]
-        groups = [values.to_numpy() for _, values in filtered_grouped]
-        labels = [str(label) for label, _ in filtered_grouped]
-        plt.boxplot(groups, tick_labels=labels, **boxplot_style)
-        plt.title(f"Distribution of {value_column} by {group_column}")
-        plt.xlabel(group_column)
-
-        dataset_size = len(dataframe)
-        for position, (label, (_, values)) in enumerate(zip(labels, grouped), start=1):
-            nonzero_values = values.dropna()[values.dropna() != 0]
+        group_summaries = []
+        for label, values in dataframe.groupby(group_column)[value_column]:
             zero_count = (values == 0).sum()
-            outlier_count = count_outliers(nonzero_values)
+            group_size = len(values)
+            nonzero_values = values.dropna()
+            nonzero_values = nonzero_values[nonzero_values != 0]
+
+            if nonzero_values.empty:
+                outlier_count = 0
+                inlier_values = nonzero_values
+                values_without_outliers = values.dropna()
+            else:
+                q1 = nonzero_values.quantile(0.25)
+                q3 = nonzero_values.quantile(0.75)
+                iqr = q3 - q1
+                lower_bound = q1 - whis * iqr
+                upper_bound = q3 + whis * iqr
+
+                outlier_mask = (
+                    (nonzero_values < lower_bound)
+                    | (nonzero_values > upper_bound)
+                )
+                outlier_count = int(outlier_mask.sum())
+                inlier_values = nonzero_values[~outlier_mask]
+                values_without_outliers = values.dropna()
+                values_without_outliers = values_without_outliers[
+                    (values_without_outliers == 0)
+                    | values_without_outliers.between(lower_bound, upper_bound)
+                ]
+
+            most_common = inlier_values.value_counts().head(3)
+            common_values = []
+            for rank in range(3):
+                if rank < len(most_common):
+                    value = most_common.index[rank]
+                    count = int(most_common.iloc[rank])
+                else:
+                    value = float("nan")
+                    count = 0
+                common_values.extend((
+                    round(value, 2),
+                    count,
+                    round(count / group_size, 5) if group_size else 0,
+                ))
+
+            zero_percentage = round(zero_count / group_size, 5) if group_size else 0
+            outlier_percentage = round(outlier_count / group_size, 5) if group_size else 0
+
+            if inlier_values.empty:
+                summary = pd.Series(index=[0, 0.25, 0.5, 0.75, 1], dtype=float)
+                average_with_summary = float("nan")
+            else:
+                summary = inlier_values.quantile([0, 0.25, 0.5, 0.75, 1])
+                average_with_summary = inlier_values.mean()
+
+            group_summaries.append({
+                "group_column_value": label,
+                "0 count": zero_count,
+                "0 percent": zero_percentage,
+                "outlier count": outlier_count,
+                "outlier percent": outlier_percentage,
+                "min": round(summary.loc[0], 2),
+                "Q1": round(summary.loc[0.25], 2),
+                "median": round(summary.loc[0.5], 2),
+                "Q3": round(summary.loc[0.75], 2),
+                "max": round(summary.loc[1], 2),
+                "average with 0s": round(values_without_outliers.mean(), 2),
+                "average with outliers": round(nonzero_values.mean(), 2),
+                "average with summary": round(average_with_summary, 2),
+                "all values average": round(values.mean(), 2),
+                "mode": common_values[0],
+                "mode count": common_values[1],
+                "mode percent": common_values[2],
+                "second mode": common_values[3],
+                "second mode count": common_values[4],
+                "second mode percent": common_values[5],
+                "third mode": common_values[6],
+                "third mode count": common_values[7],
+                "third mode percent": common_values[8],
+
+            })
+
             print(f"Number of 0 values in {value_column} for {group_column}={label}: {zero_count}")
-            print(f"Percentage of dataset that is 0: {zero_count / dataset_size * 100:.2f}%")
+            print(f"Percentage of group that is 0: {zero_percentage:.5f}")
             print(f"Outliers in {value_column} for {group_column}={label}: {outlier_count}")
-            print(f"Percentage of dataset that is an outlier: {outlier_count / dataset_size * 100:.2f}%")
-            if not nonzero_values.empty:
-                label_quartiles(nonzero_values, position)
+            print(f"Percentage of group that is an outlier: {outlier_percentage:.5f}")
+
+            if inlier_values.empty:
+                print("Five-number summary (excluding 0s and outliers): unavailable")
+            else:
+                print("Five-number summary (excluding 0s and outliers):")
+                print(
+                    f"Min: {summary.loc[0]:.2f}, "
+                    f"Q1: {summary.loc[0.25]:.2f}, "
+                    f"Median: {summary.loc[0.5]:.2f}, "
+                    f"Q3: {summary.loc[0.75]:.2f}, "
+                    f"Max: {summary.loc[1]:.2f}"
+                )
+            print()
+        pd.DataFrame(group_summaries).to_csv(
+            f"{value_column}_{group_column}_summary.csv", index=False
+        )
+        return
     else:
         values = dataframe[value_column]
         zero_count = (values == 0).sum()
         print(f"Number of 0 values in {value_column}: {zero_count}")
-        print(f"Percentage of dataset that is 0: {zero_count / len(dataframe) * 100:.2f}%")
+        print(f"Percentage of dataset that is 0: {zero_count / len(dataframe):.5f}")
         values = values.dropna()
         values = values[values != 0]
         plt.boxplot([values], **boxplot_style)
@@ -134,9 +218,10 @@ def plot_boxplot_by_column(dataframe, value_column, group_column=None, whis=1.5)
         plt.xlabel(value_column)
         outlier_count = count_outliers(values)
         print(f"Outliers in {value_column}: {outlier_count}")
-        print(f"Percentage of dataset that is an outlier: {outlier_count / len(dataframe) * 100:.2f}%")
+        print(f"Percentage of dataset that is an outlier: {outlier_count / len(dataframe):.5f}")
         if not values.empty:
             label_quartiles(values, 1)
+            
 
     plt.ylabel(value_column)
     plt.tight_layout()
