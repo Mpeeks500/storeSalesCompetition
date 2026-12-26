@@ -4,7 +4,6 @@ import pandas as pd
 from initialDataOverview import load_train_data
 
 
-
 def add_family_group_bins(original_df, family_column="family"):
     """Append one-hot columns for the product-family groups."""
     FAMILY_GROUPS = {
@@ -148,14 +147,23 @@ def find_one_hot_encoding_inconsistency(dataframe, feature_column):
     return None
 
 
+def add_daily_transaction_percentage(original_df, date_column="date", transaction_column="sales"):
+    """Append each row's share of the day's total transactions."""
+    if date_column not in original_df.columns:
+        raise KeyError(f"Feature column {date_column!r} must exist in original_df")
+    if transaction_column not in original_df.columns:
+        raise KeyError(f"Feature column {transaction_column!r} must exist in original_df")
+
+    result = original_df.copy()
+    transaction_counts = pd.to_numeric(result[transaction_column], errors="coerce")
+    daily_totals = transaction_counts.groupby(result[date_column], dropna=False).transform("sum")
+
+    result[f"{transaction_column}_daily_percentage"] = (
+        transaction_counts.div(daily_totals.replace(0, np.nan)).fillna(0)
+    )
+    return result
+
+
 
 if __name__ == "__main__":
-    df = load_train_data()
-    df = add_family_group_bins(df, family_column="family")
-    inconsistency = find_one_hot_encoding_inconsistency(df, "family")
-    if inconsistency is None:
-        print("Family group bins are consistent with one-hot encoding.")
-    else:
-        print("Family group bins are NOT consistent with one-hot encoding.")
-        print(f"Reason: {inconsistency}")
-    df.to_csv("trainWithFamilyGroupBins.csv", index=False)
+    add_daily_transaction_percentage(load_train_data()).to_csv("trainWithSalePercentage.csv", index=False)
