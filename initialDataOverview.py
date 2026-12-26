@@ -160,28 +160,28 @@ def plot_boxplot_by_column(dataframe, value_column, group_column=None, whis=1.5)
 
             group_summaries.append({
                 "group_column_value": label,
-                "0 count": zero_count,
-                "0 percent": zero_percentage,
-                "outlier count": outlier_count,
-                "outlier percent": outlier_percentage,
+                "0_count": zero_count,
+                "0_percent": zero_percentage,
+                "outlier_count": outlier_count,
+                "outlier_percent": outlier_percentage,
                 "min": round(summary.loc[0], 2),
                 "Q1": round(summary.loc[0.25], 2),
                 "median": round(summary.loc[0.5], 2),
                 "Q3": round(summary.loc[0.75], 2),
                 "max": round(summary.loc[1], 2),
-                "average with 0s": round(values_without_outliers.mean(), 2),
-                "average with outliers": round(nonzero_values.mean(), 2),
-                "average with summary": round(average_with_summary, 2),
-                "all values average": round(values.mean(), 2),
+                "average_with_0s": round(values_without_outliers.mean(), 2),
+                "average_with_outliers": round(nonzero_values.mean(), 2),
+                "average_with_summary": round(average_with_summary, 2),
+                "all_values_average": round(values.mean(), 2),
                 "mode": common_values[0],
-                "mode count": common_values[1],
-                "mode percent": common_values[2],
-                "second mode": common_values[3],
-                "second mode count": common_values[4],
-                "second mode percent": common_values[5],
-                "third mode": common_values[6],
-                "third mode count": common_values[7],
-                "third mode percent": common_values[8],
+                "mode_count": common_values[1],
+                "mode_percent": common_values[2],
+                "second_mode": common_values[3],
+                "second_mode_count": common_values[4],
+                "second_mode_percent": common_values[5],
+                "third_mode": common_values[6],
+                "third_mode_count": common_values[7],
+                "third_mode_percent": common_values[8],
 
             })
 
@@ -226,8 +226,6 @@ def plot_boxplot_by_column(dataframe, value_column, group_column=None, whis=1.5)
     plt.ylabel(value_column)
     plt.tight_layout()
     plt.show()
-
-
 
 
 if __name__ == "__main__":

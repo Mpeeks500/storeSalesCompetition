@@ -1,0 +1,32 @@
+Column summary:
+id: unique id of the datapoint
+date: format is 2013-02-14 for valentines day, 2013
+store_nbr: which store the transaction was from
+    This can be cross referenced with the stores.csv to get more
+    info on sales data. TODO: add columns to test&train regarding
+    this info if it seems statistically relevant
+family: family of products this belongs to. maybe will consolidate
+    this, many product labels
+sales: number of sales that day, can be fractional.
+    See analysis below or salesByFamilyWriteup
+onpromotion: if there is a promotion.
+
+Total number of sales data points: 3,000,888
+
+Total sales across stores: the same, 55,572
+Total sales across products: the same, 90,936
+
+Sales:
+When making a box&whisker plot, had to remove 0's and outliers
+    so the code would run in reasonable time
+Percent of data that is 0: 31.30%
+Percent of data that is outlier: 9.27%
+    Outlier is defined as 1.5 times the range above
+        (or below but irrelevant bc min is 0) the range between
+        the 25th and 75th percentile
+BoxWhiskerAllSalesNoZerosOrOutliers.png is this data for
+    all sales not seperated by anything
+See salesByFamilyWriteup to see analysis on 
+    sales by product family
+
+On promotion: will need to do numerical analysis

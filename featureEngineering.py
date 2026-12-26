@@ -1,0 +1,161 @@
+import numpy as np
+import pandas as pd
+
+from initialDataOverview import load_train_data
+
+
+
+def add_family_group_bins(original_df, family_column="family"):
+    """Append one-hot columns for the product-family groups."""
+    FAMILY_GROUPS = {
+        "FOOD1": {
+            "BREAD/BAKERY", "BEVERAGES", "CLEANING", "DAIRY", "MEATS", "DELI",
+            "EGGS", "GROCERY I", "FROZEN FOODS", "POULTRY", "PREPARED FOODS",
+        },
+        "HOMEGOODS": {
+            "PERSONAL CARE", "HOME AND KITCHEN I", "HOME AND KITCHEN II", "HOME CARE",
+            "HOME APPLIANCES", "SCHOOL AND OFFICE SUPPLIES", "CELEBRATION",
+        },
+        "FOOD2": {
+            "GROCERY II", "LIQUOR,WINE,BEER", "SEAFOOD", "PRODUCE",
+        },
+        "HOBBY": {
+            "AUTOMOTIVE", "LINGERIE", "BEAUTY", "PLAYERS AND ELECTRONICS",
+            "LAWN AND GARDEN", "HARDWARE", "PET SUPPLIES", "MAGAZINES", "LADIESWEAR",
+            "BABY CARE", "BOOKS",
+        },
+    }
+
+    if family_column not in original_df.columns:
+        raise KeyError(f"Feature column {family_column!r} must exist in original_df")
+
+    result = original_df.copy()
+    for group_name, family_names in FAMILY_GROUPS.items():
+        result[f"{family_column}_bin_{group_name}"] = (
+            original_df[family_column].isin(family_names)
+        ).astype(int)
+    return result
+
+
+
+
+def add_percentage_bins(original_df, statistics_df, statistics_column, bin_edges, feature_column):
+    """Append one-hot percentage-bin columns and return a copy of original_df.
+
+    ``statistics_df`` maps values of ``feature_column`` to percentages in
+    ``statistics_column``. ``bin_edges`` defines internal bin boundaries;
+    boundaries at 0 and 1 are added automatically. Bins are
+    left-inclusive/right-exclusive, except that the final bin includes 1.
+    """
+    # The feature to bin must exist in the dataframe being returned and transformed.
+    if feature_column not in original_df.columns:
+        raise KeyError(f"Feature column {feature_column!r} must exist in original_df")
+    if statistics_column not in statistics_df.columns:
+        raise KeyError(f"Column {statistics_column!r} must exist in statistics_df")
+
+    provided_edges = np.asarray(bin_edges, dtype=float)
+    if provided_edges.ndim != 1 or len(provided_edges) == 0:
+        raise ValueError("bin_edges must be a non-empty one-dimensional list")
+
+    edges = np.unique(np.concatenate(([0.0], provided_edges, [1.0])))
+    if not np.all(np.diff(edges) > 0):
+        raise ValueError("bin_edges must contain strictly increasing values between 0 and 1")
+    if np.any((edges < 0) | (edges > 1)):
+        raise ValueError("bin_edges must contain values between 0 and 1")
+
+    # The first statistics_df column contains the feature values, while
+    # feature_column is the name of the corresponding column in original_df.
+    if statistics_df.shape[1] == 0:
+        raise ValueError("statistics_df must contain at least one column")
+    statistics_feature_column = statistics_df.columns[0]
+
+    # Use the last statistic if a feature value occurs multiple times.
+    lookup = statistics_df.drop_duplicates(statistics_feature_column, keep="last").set_index(statistics_feature_column)[statistics_column]
+    percentages = pd.to_numeric(original_df[feature_column].map(lookup), errors="coerce").to_numpy()
+    valid = np.isfinite(percentages) & (percentages >= 0) & (percentages <= 1)
+    bin_indices = np.searchsorted(edges, percentages, side="right") - 1
+    bin_indices[percentages == 1] = len(edges) - 2
+
+    result = original_df.copy()
+    for i, (start, end) in enumerate(zip(edges[:-1], edges[1:])):
+        result[f"{feature_column}_{statistics_column}_bin_{start:g}_{end:g}"] = (valid & (bin_indices == i)).astype(int)
+
+    return result
+
+
+
+def check_one_hot_encoding(dataframe, feature_column):
+    """Return whether each feature value has one consistent one-hot bin vector."""
+    if feature_column not in dataframe.columns:
+        raise KeyError(f"Feature column {feature_column!r} not found")
+
+    bin_prefix = f"{feature_column}_"
+    bin_columns = [
+        column for column in dataframe.columns
+        if isinstance(column, str) and column.startswith(bin_prefix) and "_bin_" in column
+    ]
+    if not bin_columns:
+        raise ValueError(f"No bin columns found for feature {feature_column!r}")
+
+    encoded = dataframe[bin_columns]
+    if not encoded.isin([0, 1]).all().all():
+        return False
+    if not encoded.sum(axis=1).eq(1).all():
+        return False
+
+    # dropna=False also checks that rows with a missing feature value agree.
+    for _, group in dataframe.groupby(feature_column, dropna=False, sort=False):
+        if len(group[bin_columns].drop_duplicates()) != 1:
+            return False
+    return True
+
+
+def find_one_hot_encoding_inconsistency(dataframe, feature_column):
+    """Return a description of the first one-hot inconsistency found, or None."""
+    if feature_column not in dataframe.columns:
+        return f"Feature column {feature_column!r} does not exist"
+
+    bin_prefix = f"{feature_column}_"
+    bin_columns = [
+        column for column in dataframe.columns
+        if isinstance(column, str) and column.startswith(bin_prefix) and "_bin_" in column
+    ]
+    if not bin_columns:
+        return f"No columns were found for feature {feature_column!r}"
+
+    encoded = dataframe[bin_columns]
+    bad_values = encoded.dropna().apply(
+        lambda column: ~column.isin([0, 1])
+    ).sum().sum()
+    if bad_values:
+        return f"{bad_values} cell(s) contain values other than 0 or 1"
+
+    bad_row_count = (~encoded.sum(axis=1).eq(1)).sum()
+    if bad_row_count:
+        return f"{bad_row_count} row(s) do not have exactly one bin set to 1"
+
+    inconsistent_values = []
+    for value, group in dataframe.groupby(feature_column, dropna=False, sort=False):
+        if len(group[bin_columns].drop_duplicates()) != 1:
+            inconsistent_values.append(repr(value))
+
+    if inconsistent_values:
+        return (
+            "The bin vector changes for one or more feature values: "
+            + ", ".join(inconsistent_values[:10])
+        )
+
+    return None
+
+
+
+if __name__ == "__main__":
+    df = load_train_data()
+    df = add_family_group_bins(df, family_column="family")
+    inconsistency = find_one_hot_encoding_inconsistency(df, "family")
+    if inconsistency is None:
+        print("Family group bins are consistent with one-hot encoding.")
+    else:
+        print("Family group bins are NOT consistent with one-hot encoding.")
+        print(f"Reason: {inconsistency}")
+    df.to_csv("trainWithFamilyGroupBins.csv", index=False)
