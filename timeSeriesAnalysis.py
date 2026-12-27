@@ -72,9 +72,34 @@ def plot_sales_time_series(sales_per_day, date_column="date", sales_column="sale
 	plt.show()
 
 
+def plot_family_sales_percentage(dataframe,	date_column="date",	family_column="family", percentage_column="sales_daily_percentage", filename="dailySalesPercentageByFamily.png"):
+	"""Plot the daily sales percentage for each family as a stacked area chart."""
+	plot_data = dataframe[[date_column, family_column, percentage_column]].copy()
+	plot_data[date_column] = pd.to_datetime(plot_data[date_column])
+	plot_data = plot_data.pivot_table(
+		index=date_column,
+		columns=family_column,
+		values=percentage_column,
+		aggfunc="sum",
+		fill_value=0,
+	).sort_index()
+
+	chart_height = max(6, len(plot_data.columns) * 0.3)
+	fig, ax = plt.subplots(figsize=(12, chart_height))
+	ax.stackplot(plot_data.index, plot_data.T.values, labels=plot_data.columns)
+	ax.set_title(percentage_column.replace("_", " ").capitalize() + " by Family")
+	ax.set_xlabel(date_column.capitalize())
+	ax.set_ylabel(percentage_column.replace("_", " ").capitalize())
+	ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m"))
+	ax.grid(True, alpha=0.3)
+	ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1), title="Family")
+	fig.autofmt_xdate()
+	fig.tight_layout()
+	plt.savefig(filename, dpi=150, bbox_inches="tight")
+	plt.show()
 
 
 
 
 if __name__ == "__main__":
-    combine_entries(load_train_data("trainWithSalePercentage.csv"), group_column="family", sum_column="sales_daily_percentage").to_csv("dailySalesPercentByFamily.csv", index=False)
+    plot_family_sales_percentage(load_train_data("dailySalesPercentByFamily.csv"))
