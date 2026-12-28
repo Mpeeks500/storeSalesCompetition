@@ -9,7 +9,7 @@ family: family of products this belongs to. maybe will consolidate
     this, many product labels
 sales: number of sales that day, can be fractional.
     See analysis below or salesByFamilyWriteup
-onpromotion: if there is a promotion.
+onpromotion: how many items in the product family are on promotion
 
 Total number of sales data points: 3,000,888
 
