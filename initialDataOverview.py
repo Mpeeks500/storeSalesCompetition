@@ -229,6 +229,4 @@ def plot_boxplot_by_column(dataframe, value_column, group_column=None, whis=1.5)
 
 
 if __name__ == "__main__":
-    df = load_train_data()
-    print(len(df))
-    plot_boxplot_by_column(df, "sales", group_column="family")
+    plot_boxplot_by_column(load_train_data(), "onpromotion", group_column="family")

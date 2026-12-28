@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import os
 
 from initialDataOverview import load_train_data
 
@@ -164,6 +165,98 @@ def add_daily_transaction_percentage(original_df, date_column="date", transactio
     return result
 
 
+def add_season_one_hot_features(original_df, date_column="date"):
+    """Append one-hot season features derived from each row's date.
+
+    Seasons follow the meteorological calendar: winter (December–February),
+    spring (March–May), summer (June–August), and fall (September–November).
+    Unparseable or missing dates receive zero for every season.
+    """
+    if date_column not in original_df.columns:
+        raise KeyError(f"Feature column {date_column!r} must exist in original_df")
+
+    dates = pd.to_datetime(original_df[date_column], errors="coerce")
+    months = dates.dt.month
+    result = original_df.copy()
+    result["season_winter"] = months.isin([12, 1, 2]).astype(int)
+    result["season_spring"] = months.isin([3, 4, 5]).astype(int)
+    result["season_summer"] = months.isin([6, 7, 8]).astype(int)
+    result["season_fall"] = months.isin([9, 10, 11]).astype(int)
+    return result
+
+
+def add_month_one_hot_features(original_df, date_column="date"):
+    """Append one-hot month features derived from each row's date.
+
+    Unparseable or missing dates receive zero for every month.
+    """
+    if date_column not in original_df.columns:
+        raise KeyError(f"Feature column {date_column!r} must exist in original_df")
+
+    months = pd.to_datetime(original_df[date_column], errors="coerce").dt.month
+    month_names = (
+        "january", "february", "march", "april", "may", "june",
+        "july", "august", "september", "october", "november", "december",
+    )
+    result = original_df.copy()
+    for month_number, month_name in enumerate(month_names, start=1):
+        result[f"month_{month_name}"] = months.eq(month_number).astype(int)
+    return result
+
+
+def add_years_from_beginning(original_df, date_column="date"):
+    """Append years elapsed since 2013, based on each row's date."""
+    if date_column not in original_df.columns:
+        raise KeyError(f"Feature column {date_column!r} must exist in original_df")
+
+    dates = pd.to_datetime(original_df[date_column], errors="coerce")
+    result = original_df.copy()
+    result["years_from_beginning"] = dates.dt.year - 2013
+    return result
+
+
+def add_store_location_features(original_df, stores_file="originalData/stores.csv"):
+    """Append one-hot features for a store's city, state, type, and cluster.
+
+    ``stores_file`` can be the path to stores.csv or a DataFrame containing
+    ``store_nbr``, ``city``, ``state``, ``type``, and ``cluster``.
+    """
+    if "store_nbr" not in original_df.columns:
+        raise KeyError("Feature column 'store_nbr' must exist in original_df")
+
+    stores = pd.read_csv(stores_file) if isinstance(stores_file, (str, os.PathLike)) else stores_file
+    if not isinstance(stores, pd.DataFrame):
+        raise TypeError("stores_file must be a CSV path or pandas DataFrame")
+
+    required_columns = {"store_nbr", "city", "state", "type", "cluster"}
+    missing_columns = required_columns.difference(stores.columns)
+    if missing_columns:
+        raise KeyError(
+            "stores data must contain columns: " + ", ".join(sorted(missing_columns))
+        )
+    if stores["store_nbr"].duplicated().any():
+        raise ValueError("stores data must contain at unique store_nbr values")
+
+    store_features = pd.get_dummies(
+        stores[["store_nbr", "city", "state", "type", "cluster"]],
+        columns=["city", "state", "type", "cluster"],
+        prefix=["city", "state", "type", "cluster"],
+        dtype=int,
+    )
+
+    result = original_df.copy()
+    row_numbers = np.arange(len(result))
+    merged = pd.DataFrame({"__row_number__": row_numbers, "store_nbr": result["store_nbr"]}).merge(
+        store_features,
+        on="store_nbr",
+        how="left",
+    ).sort_values("__row_number__")
+
+    for column in store_features.columns:
+        if column != "store_nbr":
+            result[column] = merged[column].fillna(0).to_numpy(dtype=int)
+    return result
+
 
 if __name__ == "__main__":
-    add_daily_transaction_percentage(load_train_data()).to_csv("trainWithSalePercentage.csv", index=False)
+    add_store_location_features(load_train_data()).to_csv("trainWithStoreLocationFeatures.csv", index=False)
