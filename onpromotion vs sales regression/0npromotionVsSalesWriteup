@@ -1,0 +1,33 @@
+Some families do not have enough data to consider:
+    Baby Care, Home Appliances
+I've appended a Z to the beginning of their filenames for
+    my convenience
+
+For the other families, there appears to be a certain point
+    where the number of promotions contributes positively to
+    the amount of sales. This number is different for each
+    family. I decided to eyeball these values as it is clear
+    from the plots approximately where this number is, and
+    there is not enough data on promotions to be able to
+    form a numerical answer unaffected by noise
+
+I'll also be testing the regression with these values to
+    ensure I'm seeing the effect I expect from each
+
+AUTOMOTIVE: would be a negative correlation, so presumably
+    insignificant
+BEAUTY: 5
+BEVERAGES: 125
+BREAD BAKERY: 37
+CELEBRATION: too weak of an effect to see in the data
+CLEANING: 75
+DAIRY: 60
+DELI: 27
+EGGS: 5 (but potentially too weak of an effect)
+FROZEN FOODS: would be negative, so insignificant
+GROCERY I: 225
+GROCERY II: negative correlation
+HARDWARE: too few data points
+HOME AND KITCHEN I: too few data points
+HOME AND KITCHEN II: too few data points
+LADIESWEAR: 4
