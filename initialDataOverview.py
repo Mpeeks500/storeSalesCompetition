@@ -229,4 +229,9 @@ def plot_boxplot_by_column(dataframe, value_column, group_column=None, whis=1.5)
 
 
 if __name__ == "__main__":
-    plot_boxplot_by_column(load_train_data(), "onpromotion", group_column="family")
+    train_data = load_train_data()
+    liquor_wine_beers = train_data[
+        train_data["family"] == "LIQUOR,WINE,BEER"
+    ]
+    print(liquor_wine_beers.head())
+    
