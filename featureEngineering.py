@@ -84,18 +84,24 @@ def add_percentage_bins(original_df, statistics_df, statistics_column, bin_edges
 
 
 
-def check_one_hot_encoding(dataframe, feature_column):
-    """Return whether each feature value has one consistent one-hot bin vector."""
-    if feature_column not in dataframe.columns:
-        raise KeyError(f"Feature column {feature_column!r} not found")
+def check_one_hot_encoding(filename, feature_column):
+    """Return whether columns with the supplied prefix form consistent one-hot vectors.
 
-    bin_prefix = f"{feature_column}_"
+    ``feature_column`` is used as a literal prefix or suffix; an optional trailing
+    separator is therefore not required. If a matching source feature column exists,
+    each of its values must also map to the same one-hot vector.
+    """
+    dataframe = pd.read_csv(filename)
+
+    bin_prefix = feature_column
     bin_columns = [
         column for column in dataframe.columns
-        if isinstance(column, str) and column.startswith(bin_prefix) and "_bin_" in column
+        if isinstance(column, str)
+        and (column.startswith(bin_prefix) or column.endswith(bin_prefix))
+        and column != feature_column
     ]
     if not bin_columns:
-        raise ValueError(f"No bin columns found for feature {feature_column!r}")
+        raise ValueError(f"No bin columns found for prefix {feature_column!r}")
 
     encoded = dataframe[bin_columns]
     if not encoded.isin([0, 1]).all().all():
@@ -103,49 +109,90 @@ def check_one_hot_encoding(dataframe, feature_column):
     if not encoded.sum(axis=1).eq(1).all():
         return False
 
-    # dropna=False also checks that rows with a missing feature value agree.
-    for _, group in dataframe.groupby(feature_column, dropna=False, sort=False):
-        if len(group[bin_columns].drop_duplicates()) != 1:
-            return False
+    source_column = feature_column.rstrip("_")
+    if source_column in dataframe.columns:
+        # dropna=False also checks that rows with a missing source value agree.
+        for _, group in dataframe.groupby(source_column, dropna=False, sort=False):
+            if len(group[bin_columns].drop_duplicates()) != 1:
+                return False
+                
     return True
 
 
+
 def find_one_hot_encoding_inconsistency(dataframe, feature_column):
-    """Return a description of the first one-hot inconsistency found, or None."""
-    if feature_column not in dataframe.columns:
-        return f"Feature column {feature_column!r} does not exist"
+    """Return/print one-hot inconsistencies for one name or multiple names.
 
-    bin_prefix = f"{feature_column}_"
-    bin_columns = [
-        column for column in dataframe.columns
-        if isinstance(column, str) and column.startswith(bin_prefix) and "_bin_" in column
-    ]
-    if not bin_columns:
-        return f"No columns were found for feature {feature_column!r}"
+    ``feature_column`` may be a feature name or a list/tuple of names.  Each
+    name is treated as a prefix or suffix.  For a collection, a status message
+    is printed for every name.  The return value is a dictionary mapping each
+    name to its inconsistency description (or ``None``); passing a single name
+    retains the original string/``None`` return behavior.
+    """
+    def find_for_feature(name):
+        bin_prefix = f"{name}_"
+        bin_columns = [
+            column for column in dataframe.columns
+            if isinstance(column, str)
+            and (
+                (column.startswith(bin_prefix) and "_bin_" in column)
+                or column.startswith(name)
+                or column.endswith(name)
+            )
+            and column != name
+        ]
+        if not bin_columns:
+            if name not in dataframe.columns:
+                return f"Feature column {name!r} does not exist"
+            return f"No columns were found for feature {name!r}"
 
-    encoded = dataframe[bin_columns]
-    bad_values = encoded.dropna().apply(
-        lambda column: ~column.isin([0, 1])
-    ).sum().sum()
-    if bad_values:
-        return f"{bad_values} cell(s) contain values other than 0 or 1"
+        encoded = dataframe[bin_columns]
+        bad_values = encoded.dropna().apply(
+            lambda column: ~column.isin([0, 1])
+        ).sum().sum()
+        if bad_values:
+            return f"{bad_values} cell(s) contain values other than 0 or 1"
 
-    bad_row_count = (~encoded.sum(axis=1).eq(1)).sum()
-    if bad_row_count:
-        return f"{bad_row_count} row(s) do not have exactly one bin set to 1"
+        bad_row_count = (~encoded.sum(axis=1).eq(1)).sum()
+        if bad_row_count:
+            return f"{bad_row_count} row(s) do not have exactly one bin set to 1"
 
-    inconsistent_values = []
-    for value, group in dataframe.groupby(feature_column, dropna=False, sort=False):
-        if len(group[bin_columns].drop_duplicates()) != 1:
-            inconsistent_values.append(repr(value))
+        source_column = name.rstrip("_")
+        if source_column not in dataframe.columns:
+            if name.lower() == "cutoff" and "family" in dataframe.columns:
+                source_column = "family"
 
-    if inconsistent_values:
-        return (
-            "The bin vector changes for one or more feature values: "
-            + ", ".join(inconsistent_values[:10])
-        )
+        inconsistent_values = []
+        if source_column in dataframe.columns:
+            for value, group in dataframe.groupby(source_column, dropna=False, sort=False):
+                if len(group[bin_columns].drop_duplicates()) != 1:
+                    inconsistent_values.append(repr(value))
 
-    return None
+        if inconsistent_values:
+            return (
+                "The bin vector changes for one or more feature values: "
+                + ", ".join(inconsistent_values[:10])
+            )
+
+        return None
+
+    if isinstance(feature_column, (list, tuple, set)):
+        results = {}
+        for name in feature_column:
+            if not isinstance(name, str):
+                raise TypeError("Every feature name in feature_column must be a string")
+            inconsistency = find_for_feature(name)
+            results[name] = inconsistency
+            if inconsistency is None:
+                print(f"One-hot encoding for {name!r} is consistent")
+            else:
+                print(f"One-hot encoding for {name!r} is inconsistent: {inconsistency}")
+        return results
+
+    if not isinstance(feature_column, str):
+        raise TypeError("feature_column must be a string or a list/tuple/set of strings")
+    return find_for_feature(feature_column)
+
 
 
 def add_daily_transaction_percentage(original_df, date_column="date", transaction_column="sales"):
@@ -258,5 +305,71 @@ def add_store_location_features(original_df, stores_file="originalData/stores.cs
     return result
 
 
+def add_family_sales_cutoff_features(
+    original_df = load_train_data(),
+    cutoffs_file = "onpromotionStatistics/onpromotionCutoffs.csv",
+    family_column="family",
+    sales_column="sales",
+):
+    """Append one-hot columns indicating sales above the cutoff for each family.
+
+    ``cutoffs_file`` can be a CSV path or DataFrame with family names and cutoff
+    values. The cutoff table must contain ``family`` and ``cutoff`` columns.
+    Each resulting column is named ``<family>_above_onpromotion_cutoff``.
+    """
+    if family_column not in original_df.columns:
+        raise KeyError(f"Feature column {family_column!r} must exist in original_df")
+    if sales_column not in original_df.columns:
+        raise KeyError(f"Feature column {sales_column!r} must exist in original_df")
+
+    cutoffs = pd.read_csv(cutoffs_file) if isinstance(cutoffs_file, (str, os.PathLike)) else cutoffs_file
+    if not isinstance(cutoffs, pd.DataFrame):
+        raise TypeError("cutoffs_file must be a CSV path or pandas DataFrame")
+    if family_column not in cutoffs.columns:
+        raise KeyError(f"Cutoffs data must contain column {family_column!r}")
+
+    cutoff_column = "cutoff" if "cutoff" in cutoffs.columns else None
+    if cutoff_column is None:
+        for candidate in ("sales_cutoff", "threshold", "cutoff_value"):
+            if candidate in cutoffs.columns:
+                cutoff_column = candidate
+                break
+    if cutoff_column is None:
+        raise KeyError("Cutoffs data must contain a cutoff column")
+
+    cutoffs = cutoffs[[family_column, cutoff_column]].copy()
+    if cutoffs[family_column].duplicated().any():
+        raise ValueError(f"Cutoffs data must contain unique {family_column!r} values")
+    cutoffs[cutoff_column] = pd.to_numeric(cutoffs[cutoff_column], errors="coerce")
+
+    result = original_df.copy()
+    sales = pd.to_numeric(original_df[sales_column], errors="coerce")
+    cutoff_lookup = cutoffs.set_index(family_column)[cutoff_column]
+
+    for family in cutoff_lookup.index:
+        result[f"{family}_above_onpromotion_cutoff"] = (
+            original_df[family_column].eq(family)
+            & sales.gt(cutoff_lookup.loc[family])
+        ).fillna(False).astype(int)
+
+    return result
+
+
+def check_onehot_head(filename, onehot_column_includes="above"):
+    """Save the first 100 rows with a one-hot value of 1 for the given feature column."""
+    data = pd.read_csv(filename)
+    one_hot_columns = [
+        column for column in data.columns
+        if onehot_column_includes in column.lower()
+    ]
+    rows_with_one = data.loc[data[one_hot_columns].eq(1).any(axis=1)].head(100)
+    rows_with_one.to_csv("featureEngineeredData/first100WithOneHot.csv", index=False)
+    return rows_with_one
+
+
+
 if __name__ == "__main__":
-    add_store_location_features(load_train_data()).to_csv("trainWithStoreLocationFeatures.csv", index=False)
+    data = pd.read_csv("featureEngineeredData/trainWithStoreLocationFeatures.csv")
+    find_one_hot_encoding_inconsistency(data, ["city", "state", "type", "cluster"])
+
+    

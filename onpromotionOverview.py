@@ -110,9 +110,15 @@ def run_onpromotion_regressions(
 	results_df = pd.DataFrame(results)
 	results_df.to_csv(csv_path, index=False)
 	return results_df
-    
 
-# TODO: keep the df from above and save only entries where the regression is significant (p < 0.05) and r_squared > 0.5
+
+def filter_significant_regressions(df):
+	"""Keep regressions with R-squared above 0.45 and p-value below 0.05."""
+	return df.loc[
+		(df["r_squared"] > 0.45)
+		& (df["p_value"] < 0.05)
+	].copy()
+
 
 def plot_onpromotion_vs_sales(
 	csv_path="onpromotionStatistics/filtered_onpromotion_data.csv",
@@ -155,4 +161,4 @@ def plot_onpromotion_vs_sales(
 
 
 if __name__ == "__main__":
-	run_onpromotion_regressions()
+	filter_significant_regressions(run_onpromotion_regressions()).to_csv("onpromotionStatistics/onpromotionCutoffs.csv", index=False)

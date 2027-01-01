@@ -14,6 +14,10 @@ For the other families, there appears to be a certain point
 I'll also be testing the regression with these values to
     ensure I'm seeing the effect I expect from each
 
+I ran a script to find what was the best correlation (R^2)
+    for each within 10 units of the value put below
+    The results are saved in threshold_onpromotion_data.csv
+
 AUTOMOTIVE: would be a negative correlation, so presumably
     insignificant
 BEAUTY: 5
